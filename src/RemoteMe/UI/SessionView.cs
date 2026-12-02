@@ -6,9 +6,12 @@ namespace RemoteMe.UI;
 // A control moves between views with the WinForms Parent property, which keeps the session alive.
 [DesignerCategory("Code")]
 internal sealed class SessionView : Panel {
+    private const int FrameWidth = 2;
+
     public SessionView() {
         Dock = DockStyle.Fill;
-        Overlay = new SessionOverlay();
+        // Its own cursor, so the arrows shown over a line between tiles do not pass to it.
+        Overlay = new SessionOverlay { Cursor = Cursors.Default };
         Controls.Add(Overlay);
     }
 
@@ -20,5 +23,15 @@ internal sealed class SessionView : Panel {
         if (Overlay.Visible) {
             Overlay.BringToFront();
         }
+    }
+
+    // A tile of the grid in the main window has a frame, in the accent color of Windows while the keyboard
+    // goes to it; the frame keeps its width, so the session does not change its size when the focus moves.
+    public void SetFrame(bool framed, bool focused) {
+        var padding = framed ? new Padding(LogicalToDeviceUnits(FrameWidth)) : Padding.Empty;
+        if (Padding != padding) {
+            Padding = padding;
+        }
+        BackColor = !framed ? SystemColors.Control : focused ? Palette.Accent : SystemColors.ControlDark;
     }
 }

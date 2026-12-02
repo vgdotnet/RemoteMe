@@ -54,6 +54,50 @@ public sealed class SettingsJsonTests {
     }
 
     [Fact]
+    public void TileCount_IsOneTileByDefaultAndLeftOutOfTheFile() {
+        var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("tileCount", json, StringComparison.Ordinal);
+        Assert.Null(loaded!.TileCount);
+    }
+
+    [Fact]
+    public void TileCount_IsWrittenAndReadBack() {
+        var settings = SampleData.Settings() with { TileCount = 4 };
+
+        var json = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.Contains("\"tileCount\":4", json, StringComparison.Ordinal);
+        Assert.Equal(4, loaded!.TileCount);
+    }
+
+    [Fact]
+    public void TileSplits_AreTheMiddleByDefaultAndLeftOutOfTheFile() {
+        var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("tileColumnSplit", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("tileRowSplit", json, StringComparison.Ordinal);
+        Assert.Null(loaded!.TileColumnSplit);
+        Assert.Null(loaded.TileRowSplit);
+    }
+
+    [Fact]
+    public void TileSplits_AreWrittenAndReadBack() {
+        var settings = SampleData.Settings() with { TileColumnSplit = 0.625, TileRowSplit = 0.4 };
+
+        var json = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.Contains("\"tileColumnSplit\":0.625", json, StringComparison.Ordinal);
+        Assert.Contains("\"tileRowSplit\":0.4", json, StringComparison.Ordinal);
+        Assert.Equal(0.625, loaded!.TileColumnSplit);
+        Assert.Equal(0.4, loaded.TileRowSplit);
+    }
+
+    [Fact]
     public void ClockTimeZone_IsTheLocalTimeByDefaultAndLeftOutOfTheFile() {
         var settings = new Settings();
 

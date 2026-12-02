@@ -10,14 +10,16 @@ using RemoteMe.RdpInterop;
 namespace RemoteMe.UI;
 
 [DesignerCategory("Code")]
-internal sealed class MainForm : Form {
+internal sealed class MainForm : Form, IMessageFilter {
     private const string LogSource = "Settings";
     private const string ReturnText = "Return to main window";
     private const int DefaultListWidth = 300;
+    private const int IconButtonSize = 40;
     private const string AddGlyph = "";
     private const string MoreGlyph = "";
     private const string FullScreenGlyph = "";
     private const string WindowGlyph = "";
+    private const string TilesGlyph = "";
 
     private readonly SettingsStore _store;
     private readonly AppLog _log;
@@ -30,6 +32,7 @@ internal sealed class MainForm : Form {
     private readonly ToolTip _toolTip = new();
     private readonly Font _stripFont;
     private readonly GlyphButton _fullScreenButton;
+    private readonly GlyphButton _tilesButton;
     private readonly GlyphButton _addButton;
     private readonly GlyphButton _moreButton;
     private readonly TableLayoutPanel _bottomBar;
@@ -40,7 +43,8 @@ internal sealed class MainForm : Form {
     private readonly ConnectionList _list;
     private readonly ClockPanel _clock;
     private readonly ListHandle _handle;
-    private readonly SessionView _mainView;
+    private readonly SessionGrid _grid;
+    private SessionTiles _tiles;
     private HotkeyHook? _hotkeys;
     private bool _handleDragging;
     private int _dragStartWidth;
@@ -70,13 +74,14 @@ internal sealed class MainForm : Form {
         _list = new ConnectionList { Dock = DockStyle.Fill };
         _glyphFont = new Font("Segoe MDL2 Assets", 11f);
         _addButton = CreateIconButton(AddGlyph, "Add connection");
+        _tilesButton = CreateIconButton(TilesGlyph, "Sessions on screen");
         _fullScreenButton = CreateIconButton(FullScreenGlyph, "");
         ShowMainFullScreenState();
         _moreButton = CreateIconButton(MoreGlyph, "More commands");
         _bottomBar = new TableLayoutPanel {
             Dock = DockStyle.Bottom,
             AutoSize = true,
-            ColumnCount = 4,
+            ColumnCount = 5,
             RowCount = 1,
             Padding = Padding.Empty,
             BackColor = Color.Transparent,
@@ -85,14 +90,20 @@ internal sealed class MainForm : Form {
         _bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _bottomBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _bottomBar.Controls.Add(_addButton, 0, 0);
-        _bottomBar.Controls.Add(_fullScreenButton, 2, 0);
-        _bottomBar.Controls.Add(_moreButton, 3, 0);
+        _bottomBar.Controls.Add(_tilesButton, 2, 0);
+        _bottomBar.Controls.Add(_fullScreenButton, 3, 0);
+        _bottomBar.Controls.Add(_moreButton, 4, 0);
         _bottomLine = new Panel { Dock = DockStyle.Bottom, Height = 1 };
         ApplyPalette();
         _clock = new ClockPanel { Dock = DockStyle.Bottom };
 
-        _mainView = new SessionView();
+        _grid = new SessionGrid {
+            ColumnSplit = store.Current.TileColumnSplit ?? TileLayout.Even,
+            RowSplit = store.Current.TileRowSplit ?? TileLayout.Even,
+        };
+        _tiles = SessionTiles.Empty(store.Current.TileCount);
         _split = new SplitContainer { Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1 };
         _leftPanel = new WallpaperPanel { Dock = DockStyle.Fill };
         _leftPanel.Controls.Add(_list);
@@ -106,7 +117,7 @@ internal sealed class MainForm : Form {
         _handle.BringToFront();
         ShowHandleState();
         _split.Panel1.Controls.Add(_leftPanel);
-        _split.Panel2.Controls.Add(_mainView);
+        _split.Panel2.Controls.Add(_grid);
         _listStrip = new Button {
             Dock = DockStyle.Left,
             Width = 18,
@@ -131,6 +142,8 @@ internal sealed class MainForm : Form {
         _list.StatusOf = StatusOf;
         _addButton.Click += (_, _) => AddConnection();
         _clock.Click += (_, _) => ChooseClockTimeZone();
+        _tilesButton.Click += (_, _) => ShowTilesMenu();
+        _grid.SplitChanged += (_, _) => SaveTileSplit();
         _fullScreenButton.Click += (_, _) => ToggleMainFullScreen();
         _moreButton.Click += (_, _) => ShowMoreMenu();
         _listStrip.Click += (_, _) => ToggleList();
@@ -149,6 +162,7 @@ internal sealed class MainForm : Form {
             SaveListWidth();
         };
         _leftPanel.SizeChanged += (_, _) => PlaceHandle();
+        _bottomBar.SizeChanged += (_, _) => FitBarButtons();
         _list.SizeChanged += (_, _) => PlaceHandle();
         _list.ClientSizeChanged += (_, _) => PlaceHandle();
         _list.Invalidated += (_, _) => _handle.Invalidate();
@@ -163,8 +177,17 @@ internal sealed class MainForm : Form {
         _list.MoveRequested += (_, e) => Save(s => SettingsEditor.MoveConnection(s, e.ConnectionId, e.Drop));
         _list.GroupMoveRequested += (_, e) => Save(s => SettingsEditor.MoveGroup(s, e.Group, e.BeforeGroup));
         _list.GroupCollapseChanged += (_, e) => Save(s => SettingsEditor.SetGroupCollapsed(s, e.Group, e.Collapsed));
-        _mainView.Overlay.PrimaryClicked += (_, _) => OnMainPrimary();
-        _mainView.Overlay.SecondaryClicked += (_, _) => OnMainSecondary();
+        for (var i = 0; i < _grid.Tiles.Count; i++) {
+            var index = i;
+            _grid.Tiles[i].Overlay.PrimaryClicked += (_, _) => {
+                FocusTile(index);
+                OnMainPrimary();
+            };
+            _grid.Tiles[i].Overlay.SecondaryClicked += (_, _) => {
+                FocusTile(index);
+                OnMainSecondary();
+            };
+        }
         _store.Changed += (_, _) => ShowSettings();
 
         ShowSettings();
@@ -189,6 +212,7 @@ internal sealed class MainForm : Form {
         };
         _list.CompactWidthChanged += (_, _) => ApplyListMinimum();
         _hotkeys = new HotkeyHook(OnHotkey);
+        Application.AddMessageFilter(this);
         _list.Focus();
     }
 
@@ -231,7 +255,24 @@ internal sealed class MainForm : Form {
         base.WndProc(ref m);
     }
 
+    // A mouse button pressed anywhere in a tile, in its session or on its buttons, focuses the tile; a press on
+    // the line between tiles only drags the line. The session component handles the mouse in windows of its
+    // own, so the press is caught here, on its way to them, and the tile changes after it has been handled.
+    public bool PreFilterMessage(ref Message m) {
+        if (_tiles.Count > 1
+            && m.Msg is NativeMethods.WmLButtonDown or NativeMethods.WmRButtonDown or NativeMethods.WmMButtonDown
+            && TileUnder(m.HWnd) is var tile and >= 0
+            && tile != _tiles.Focused
+            && !(m.HWnd == _grid.Tiles[tile].Handle && _grid.IsOnLine(_grid.Tiles[tile], PointOf(m.LParam)))) {
+            BeginInvoke(() => FocusTile(tile));
+        }
+        return false;
+    }
+
+    private static Point PointOf(IntPtr lParam) => new((short)((long)lParam & 0xFFFF), (short)(((long)lParam >> 16) & 0xFFFF));
+
     protected override void OnFormClosed(FormClosedEventArgs e) {
+        Application.RemoveMessageFilter(this);
         _toolTip.Dispose();
         _stripFont.Dispose();
         _glyphFont.Dispose();
@@ -240,7 +281,7 @@ internal sealed class MainForm : Form {
 
     private IRdpClient CreateRdpClient() {
         var control = new RdpClientControl();
-        _mainView.Attach(control);
+        _grid.Tiles[_tiles.Focused].Attach(control);
         control.CreateControl();
         control.RequestGoFullScreen += (sender, _) => BeginInvoke(() => EnterFullScreen(IdOf(sender)));
         control.RequestLeaveFullScreen += (sender, _) => BeginInvoke(() => LeaveFullScreen(IdOf(sender)));
@@ -273,9 +314,8 @@ internal sealed class MainForm : Form {
         ApplyBackground();
         _clock.ZoneId = _store.Current.ClockTimeZone;
         _toolTip.SetToolTip(_clock, $"{_clock.ZoneName}\nClick to change the time zone.");
-        if (FindConnection(_list.ActiveConnectionId) is null) {
-            _list.ActiveConnectionId = null;
-        }
+        _tiles = _tiles.Keep(ids);
+        _list.ActiveConnectionId = _tiles.FocusedConnection;
         RefreshViews();
     }
 
@@ -301,37 +341,71 @@ internal sealed class MainForm : Form {
         }
     }
 
-    // Every session control in the main window stays visible and docked, the active one on top: a hidden
-    // control is left out of layout, so it would keep its old size and its session the old resolution.
+    // Every session control in the main window stays visible and docked in a tile, the one the tile shows
+    // on top and the others behind it: a hidden control is left out of layout, so it would keep its old size
+    // and its session the old resolution. A control in a tile no longer in use moves to the focused tile.
     private void RenderMainView() {
-        var connection = FindConnection(_list.ActiveConnectionId);
-        var active = connection is null ? null : _sessions.Find(connection.Id);
         foreach (var session in _sessions.Sessions) {
             var control = ControlOf(session);
-            if (control.Parent == _mainView) {
-                control.Visible = true;
-                control.TabStop = session == active;
-                if (session == active) {
-                    control.BringToFront();
-                }
+            var tile = TileOf(control);
+            if (tile < 0) {
+                continue;
+            }
+            var shown = _tiles.IndexOf(session.Connection.Id);
+            var target = shown >= 0 ? shown : tile < _tiles.Count ? tile : _tiles.Focused;
+            if (target != tile) {
+                _grid.Tiles[target].Attach(control);
+            }
+            control.Visible = true;
+            control.TabStop = shown >= 0 && shown == _tiles.Focused;
+            if (shown >= 0) {
+                control.BringToFront();
             }
         }
-        if (connection is null) {
-            _mainView.Overlay.ShowState("", _store.Current.Connections.Count == 0
-                ? "Add a connection with the button at the bottom left."
-                : "Select a connection.");
+        _grid.Count = _tiles.Count;
+        for (var i = 0; i < _tiles.Count; i++) {
+            _grid.Tiles[i].SetFrame(framed: _tiles.Count > 1, focused: i == _tiles.Focused);
+            RenderTile(i);
+        }
+    }
+
+    private void RenderTile(int index) {
+        var view = _grid.Tiles[index];
+        if (FindConnection(_tiles[index]) is not { } connection) {
+            view.Overlay.ShowState("", EmptyTileText(index));
             return;
         }
-        if (active is not null && IsAway(connection.Id)) {
+        var session = _sessions.Find(connection.Id);
+        if (session is not null && IsAway(connection.Id)) {
             var inSeparateWindow = _windows.ContainsKey(connection.Id);
-            _mainView.Overlay.ShowState(
+            view.Overlay.ShowState(
                 connection.Name,
                 _fullScreens.ContainsKey(connection.Id) ? "This session is in full screen." : "This session is open in a separate window.",
                 "Show it",
                 inSeparateWindow ? ReturnText : "");
             return;
         }
-        RenderState(_mainView, connection, active, failedSecondary: "Edit connection...", secondary: "");
+        RenderState(view, connection, session, failedSecondary: "Edit connection...", secondary: "");
+    }
+
+    private string EmptyTileText(int index) {
+        if (_store.Current.Connections.Count == 0) {
+            return "Add a connection with the button at the bottom left.";
+        }
+        if (_tiles.Count == 1) {
+            return "Select a connection.";
+        }
+        return index == _tiles.Focused ? "Select a connection in the list." : "Click here, then select a connection in the list.";
+    }
+
+    // The tile of the main window a session control is in, or -1 when it is in another window.
+    private int TileOf(Control control) {
+        for (var i = 0; i < _grid.Tiles.Count; i++) {
+            if (control.Parent == _grid.Tiles[i]) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void RenderWindow(Guid id, SessionWindow window) {
@@ -368,12 +442,69 @@ internal sealed class MainForm : Form {
 
     // A click on a row shows its session, and a session in another window is brought forward. A connection
     // without a running session only shows the session area with its "Connect" button; a double click
-    // connects it (decided on 2026-11-18).
+    // connects it (decided on 2026-11-18). With several tiles the row goes into the focused tile, or focuses
+    // the tile that already shows it.
     private void ShowConnection(Connection connection) {
-        _list.ActiveConnectionId = connection.Id;
-        RefreshViews();
+        ShowInMain(connection.Id);
         if (IsAway(connection.Id)) {
             ShowAway(connection.Id);
+        }
+    }
+
+    private void ShowInMain(Guid connectionId) {
+        _tiles = _tiles.Show(connectionId);
+        _list.ActiveConnectionId = _tiles.FocusedConnection;
+        RefreshViews();
+    }
+
+    // The tile a session control goes to when it comes back to the main window.
+    private SessionView MainTileFor(Guid connectionId) {
+        _tiles = _tiles.Show(connectionId);
+        return _grid.Tiles[_tiles.Focused];
+    }
+
+    // The keyboard goes to the session of the focused tile, and the list shows its connection.
+    private void FocusTile(int index) {
+        if (_closing || index == _tiles.Focused || index >= _tiles.Count) {
+            return;
+        }
+        _tiles = _tiles.Focus(index);
+        _list.ActiveConnectionId = _tiles.FocusedConnection;
+        RefreshViews();
+    }
+
+    private int TileUnder(IntPtr window) {
+        for (var i = 0; i < _tiles.Count; i++) {
+            var view = _grid.Tiles[i];
+            if (view.IsHandleCreated && (window == view.Handle || NativeMethods.IsChild(view.Handle, window))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // More tiles take the open sessions of the main window that no tile shows, in list order.
+    private void SetTileCount(int count) {
+        if (count == _tiles.Count) {
+            return;
+        }
+        var open = ConnectionListLayout.ConnectionOrder(_store.Current)
+            .Where(id => !IsAway(id) && _sessions.Find(id)?.IsActive == true);
+        _tiles = _tiles.WithCount(count, open);
+        _list.ActiveConnectionId = _tiles.FocusedConnection;
+        RefreshViews();
+        int? stored = count == 1 ? null : count;
+        if (stored != _store.Current.TileCount) {
+            Save(s => s with { TileCount = stored });
+        }
+    }
+
+    // Kept after the user lets go of a line between the tiles, and written only when a line moved.
+    private void SaveTileSplit() {
+        double? column = _grid.ColumnSplit == TileLayout.Even ? null : _grid.ColumnSplit;
+        double? row = _grid.RowSplit == TileLayout.Even ? null : _grid.RowSplit;
+        if (column != _store.Current.TileColumnSplit || row != _store.Current.TileRowSplit) {
+            Save(s => s with { TileColumnSplit = column, TileRowSplit = row });
         }
     }
 
@@ -478,7 +609,7 @@ internal sealed class MainForm : Form {
             return;
         }
         if (_sessions.Find(connectionId) is { } session) {
-            _mainView.Attach(ControlOf(session));
+            MainTileFor(connectionId).Attach(ControlOf(session));
             _log.Information(session.Connection.Name, disconnect ? "The separate window was closed." : "Returned to the main window.");
             if (disconnect) {
                 session.Disconnect();
@@ -490,8 +621,7 @@ internal sealed class MainForm : Form {
         if (_closing) {
             return;
         }
-        _list.ActiveConnectionId = connectionId;
-        RefreshViews();
+        ShowInMain(connectionId);
         Activate();
     }
 
@@ -537,11 +667,11 @@ internal sealed class MainForm : Form {
         }
         if (_sessions.Find(connectionId) is { } session) {
             var control = ControlOf(session);
-            var host = _windows.TryGetValue(connectionId, out var separate) ? separate.View : _mainView;
+            var host = _windows.TryGetValue(connectionId, out var separate) ? separate.View : MainTileFor(connectionId);
             host.Attach(control);
             control.TrySetFullScreen(false);
-            if (host == _mainView) {
-                _list.ActiveConnectionId = connectionId;
+            if (separate is null) {
+                _list.ActiveConnectionId = _tiles.FocusedConnection;
             }
             _log.Information(session.Connection.Name, "Left full screen.");
         }
@@ -603,24 +733,45 @@ internal sealed class MainForm : Form {
         _bottomBar.SuspendLayout();
         if (compact) {
             _bottomBar.SetCellPosition(_addButton, new TableLayoutPanelCellPosition(0, 0));
-            _bottomBar.SetCellPosition(_fullScreenButton, new TableLayoutPanelCellPosition(0, 1));
-            _bottomBar.SetCellPosition(_moreButton, new TableLayoutPanelCellPosition(0, 2));
+            _bottomBar.SetCellPosition(_tilesButton, new TableLayoutPanelCellPosition(0, 1));
+            _bottomBar.SetCellPosition(_fullScreenButton, new TableLayoutPanelCellPosition(0, 2));
+            _bottomBar.SetCellPosition(_moreButton, new TableLayoutPanelCellPosition(0, 3));
             _bottomBar.ColumnCount = 1;
-            _bottomBar.RowCount = 3;
+            _bottomBar.RowCount = 4;
             _bottomBar.ColumnStyles[0] = new ColumnStyle(SizeType.Percent, 100);
         } else {
-            _bottomBar.ColumnCount = 4;
+            _bottomBar.ColumnCount = 5;
             _bottomBar.RowCount = 1;
             _bottomBar.ColumnStyles[0] = new ColumnStyle(SizeType.AutoSize);
             _bottomBar.SetCellPosition(_addButton, new TableLayoutPanelCellPosition(0, 0));
-            _bottomBar.SetCellPosition(_fullScreenButton, new TableLayoutPanelCellPosition(2, 0));
-            _bottomBar.SetCellPosition(_moreButton, new TableLayoutPanelCellPosition(3, 0));
+            _bottomBar.SetCellPosition(_tilesButton, new TableLayoutPanelCellPosition(2, 0));
+            _bottomBar.SetCellPosition(_fullScreenButton, new TableLayoutPanelCellPosition(3, 0));
+            _bottomBar.SetCellPosition(_moreButton, new TableLayoutPanelCellPosition(4, 0));
         }
-        foreach (var button in new[] { _addButton, _fullScreenButton, _moreButton }) {
+        foreach (var button in BarButtons) {
             button.Anchor = compact ? AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right : AnchorStyles.Top | AnchorStyles.Left;
         }
+        FitBarButtons();
         _bottomBar.ResumeLayout(true);
         PlaceHandle();
+    }
+
+    private GlyphButton[] BarButtons => [_addButton, _tilesButton, _fullScreenButton, _moreButton];
+
+    // The full list gets as narrow as the clock, which leaves less room than the four buttons take at their
+    // own width; then they share the width of the bar, so the list keeps its narrowest width (2026-12-02).
+    // In the compact strip the buttons stand one under another and take the width of the strip.
+    private void FitBarButtons() {
+        if (_list.Compact) {
+            return;
+        }
+        var buttons = BarButtons;
+        var width = Math.Min(LogicalToDeviceUnits(IconButtonSize), _bottomBar.ClientSize.Width / buttons.Length);
+        foreach (var button in buttons) {
+            if (button.Width != width) {
+                button.Width = width;
+            }
+        }
     }
 
     // A click on the tab: see ListWidth for where it takes the list.
@@ -687,7 +838,7 @@ internal sealed class MainForm : Form {
         var button = new GlyphButton {
             Glyph = glyph,
             Font = _glyphFont,
-            Size = new Size(40, 40),
+            Size = new Size(IconButtonSize, IconButtonSize),
             Margin = Padding.Empty,
             FlatStyle = FlatStyle.Flat,
             BackColor = Color.Transparent,
@@ -748,8 +899,7 @@ internal sealed class MainForm : Form {
         if (next is not { } id) {
             return;
         }
-        _list.ActiveConnectionId = id;
-        RefreshViews();
+        ShowInMain(id);
         if (IsAway(id)) {
             ShowAway(id);
             return;
@@ -785,7 +935,6 @@ internal sealed class MainForm : Form {
         menu.Show(this, screenLocation);
     }
 
-    // Above the button: to its left in the full list, to its right in the compact strip.
     private void ShowMoreMenu() {
         var current = ListBackground.Of(_store.Current);
         var background = new NativeMenu();
@@ -807,7 +956,20 @@ internal sealed class MainForm : Form {
                 using var about = new AboutForm(_store.Path, _logPath);
                 about.ShowDialog(this);
             });
-        var button = _moreButton.RectangleToScreen(_moreButton.ClientRectangle);
+        ShowMenuAbove(menu, _moreButton);
+    }
+
+    private void ShowTilesMenu() {
+        var menu = new NativeMenu()
+            .Add("One session", () => SetTileCount(1), isChecked: _tiles.Count == 1)
+            .Add("Two side by side", () => SetTileCount(2), isChecked: _tiles.Count == 2)
+            .Add("Four in a grid", () => SetTileCount(4), isChecked: _tiles.Count == 4);
+        ShowMenuAbove(menu, _tilesButton);
+    }
+
+    // Above the button: to its left in the full list, to its right in the compact strip.
+    private void ShowMenuAbove(NativeMenu menu, Control owner) {
+        var button = owner.RectangleToScreen(owner.ClientRectangle);
         if (_list.Compact) {
             menu.Show(this, new Point(button.Right, button.Bottom), NativeMethods.TpmLeftAlign | NativeMethods.TpmBottomAlign, button);
         } else {
@@ -823,8 +985,7 @@ internal sealed class MainForm : Form {
         if (IsAway(id)) {
             ShowAway(id);
         } else {
-            _list.ActiveConnectionId = id;
-            RefreshViews();
+            ShowInMain(id);
         }
         ControlOf(session).SendCtrlAltDel();
     }
@@ -833,8 +994,7 @@ internal sealed class MainForm : Form {
         using var form = new ConnectionForm(null, _store.Current.Groups);
         if (form.ShowDialog(this) == DialogResult.OK && form.Result is { } connection) {
             if (Save(s => SettingsEditor.AddConnection(s, connection))) {
-                _list.ActiveConnectionId = connection.Id;
-                RefreshViews();
+                ShowInMain(connection.Id);
             }
         }
     }

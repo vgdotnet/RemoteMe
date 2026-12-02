@@ -12,6 +12,9 @@ internal static class NativeMethods {
     public const int WmSysKeyUp = 0x0105;
     public const int WmSettingChange = 0x001A;
     public const int WmDwmColorizationColorChanged = 0x0320;
+    public const int WmLButtonDown = 0x0201;
+    public const int WmRButtonDown = 0x0204;
+    public const int WmMButtonDown = 0x0207;
 
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -38,6 +41,10 @@ internal static class NativeMethods {
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsChild(IntPtr parent, IntPtr window);
 
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);

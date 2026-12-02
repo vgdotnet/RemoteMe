@@ -28,4 +28,17 @@ public sealed record Settings {
     // The width of the left panel the user last set, in pixels at 100% scale, so it is the same on screens
     // of any scale (decided on 2026-12-02); null is the default width. Left out of the file while null.
     public int? LeftPanelWidth { get; init; }
+
+    // How many sessions the main window shows at once: 2 side by side or 4 in a grid (decided on
+    // 2026-12-02). Null, or a count the menu does not offer, is one. Only the count is kept, not which
+    // sessions the tiles showed: they change with every click on a row, and the file is shared through
+    // the cloud drive. Left out of the file while null.
+    public int? TileCount { get; init; }
+
+    // Where the user put the line between the columns of tiles and the line between their rows, as fractions
+    // of the width and the height of the session area (decided on 2026-12-02); null is the middle. Written
+    // when the user lets go of a line. Left out of the file while null.
+    public double? TileColumnSplit { get; init; }
+
+    public double? TileRowSplit { get; init; }
 }

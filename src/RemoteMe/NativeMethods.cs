@@ -16,7 +16,19 @@ internal static class NativeMethods {
     public const int WmRButtonDown = 0x0204;
     public const int WmMButtonDown = 0x0207;
 
+    public const uint EventObjectFocus = 0x8005;
+    public const uint WinEventOutOfContext = 0x0000;
+
     public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    public delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr hwnd, int objectId, int childId, uint thread, uint time);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module, WinEventProc callback, uint processId, uint threadId, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(IntPtr hook);
 
     [StructLayout(LayoutKind.Sequential)]
     public struct KbdLlHookStruct {

@@ -25,13 +25,14 @@ internal sealed class SessionView : Panel {
         }
     }
 
-    // A tile of the grid in the main window has a frame, in the accent color of Windows while the keyboard
-    // goes to it; the frame keeps its width, so the session does not change its size when the focus moves.
+    // A tile of the grid in the main window has a frame, blue while the keyboard goes to it: the selection
+    // color of Windows, as the row of its connection in the list (blue asked for on 2026-12-02). The frame
+    // keeps its width, so the session does not change its size when the focus moves.
     public void SetFrame(bool framed, bool focused) {
         var padding = framed ? new Padding(LogicalToDeviceUnits(FrameWidth)) : Padding.Empty;
         if (Padding != padding) {
             Padding = padding;
         }
-        BackColor = !framed ? SystemColors.Control : focused ? Palette.Accent : SystemColors.ControlDark;
+        BackColor = !framed ? SystemColors.Control : focused ? SystemColors.Highlight : SystemColors.ControlDark;
     }
 }

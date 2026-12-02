@@ -46,6 +46,8 @@ internal sealed class MainForm : Form, IMessageFilter {
     private readonly SessionGrid _grid;
     private SessionTiles _tiles;
     private HotkeyHook? _hotkeys;
+    private NativeMethods.WinEventProc? _focusCallback;
+    private IntPtr _focusHook;
     private bool _handleDragging;
     private int _dragStartWidth;
     private bool _splitterDragged;
@@ -213,6 +215,16 @@ internal sealed class MainForm : Form, IMessageFilter {
         _list.CompactWidthChanged += (_, _) => ApplyListMinimum();
         _hotkeys = new HotkeyHook(OnHotkey);
         Application.AddMessageFilter(this);
+        // Kept in a field, so the callback is not collected while Windows still calls it.
+        _focusCallback = OnFocusEvent;
+        _focusHook = NativeMethods.SetWinEventHook(
+            NativeMethods.EventObjectFocus,
+            NativeMethods.EventObjectFocus,
+            IntPtr.Zero,
+            _focusCallback,
+            (uint)Environment.ProcessId,
+            0,
+            NativeMethods.WinEventOutOfContext);
         _list.Focus();
     }
 
@@ -255,9 +267,9 @@ internal sealed class MainForm : Form, IMessageFilter {
         base.WndProc(ref m);
     }
 
-    // A mouse button pressed anywhere in a tile, in its session or on its buttons, focuses the tile; a press on
-    // the line between tiles only drags the line. The session component handles the mouse in windows of its
-    // own, so the press is caught here, on its way to them, and the tile changes after it has been handled.
+    // A mouse button pressed in a tile's own windows, its frame, its status and its buttons, focuses the tile,
+    // after the press has been handled; a press on the line between tiles only drags the line. A press in a
+    // connected session never comes here: see OnFocusEvent.
     public bool PreFilterMessage(ref Message m) {
         if (_tiles.Count > 1
             && m.Msg is NativeMethods.WmLButtonDown or NativeMethods.WmRButtonDown or NativeMethods.WmMButtonDown
@@ -271,7 +283,20 @@ internal sealed class MainForm : Form, IMessageFilter {
 
     private static Point PointOf(IntPtr lParam) => new((short)((long)lParam & 0xFFFF), (short)(((long)lParam >> 16) & 0xFFFF));
 
+    // The window the keyboard went to is in a tile: that tile is focused. A connected session takes the mouse
+    // and the keyboard in windows the component runs on threads of its own, whose messages the filter above
+    // never sees (found on 2026-12-02); Windows reports the focus moving to them from any thread, on this one.
+    private void OnFocusEvent(IntPtr hook, uint eventType, IntPtr window, int objectId, int childId, uint thread, uint time) {
+        if (!_closing && _tiles.Count > 1 && TileUnder(window) is var tile and >= 0 && tile != _tiles.Focused) {
+            BeginInvoke(() => FocusTile(tile));
+        }
+    }
+
     protected override void OnFormClosed(FormClosedEventArgs e) {
+        if (_focusHook != IntPtr.Zero) {
+            NativeMethods.UnhookWinEvent(_focusHook);
+            _focusHook = IntPtr.Zero;
+        }
         Application.RemoveMessageFilter(this);
         _toolTip.Dispose();
         _stripFont.Dispose();

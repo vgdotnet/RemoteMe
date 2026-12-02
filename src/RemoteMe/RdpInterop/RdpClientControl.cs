@@ -23,6 +23,7 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
     private ConnectionPointCookie? _cookie;
     private bool _signedIn;
     private bool _fixedDisplay;
+    private int? _scale;
     private SessionDisplay? _appliedDisplay;
 
     public RdpClientControl() : base(RdpClassIds.MsRdpClient9NotSafeForScripting) {
@@ -58,6 +59,7 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
         var client = Client;
         var advanced = client.AdvancedSettings9;
         var nonScriptable = (IMsRdpClientNonScriptable5)Ocx;
+        _scale = request.Scale;
         var display = CurrentDisplay();
         var hyperV = request.HyperV;
         _appliedDisplay = display;
@@ -112,6 +114,16 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
         }
         // Nothing was connected, so the component raises no event; report it here for the session.
         RaiseDisconnected(1);
+    }
+
+    // The scale of the monitor the control is on, in percent.
+    public int MonitorScale => (int)CurrentDisplay(scale: null).DesktopScaleFactor;
+
+    // A new scale for the remote desktop, in percent, or null for the monitor's. A signed-in session takes it
+    // at once, as it takes a new size; a session still signing in takes it when it is signed in.
+    public void SetScale(int? scale) {
+        _scale = scale;
+        ScheduleDisplayUpdate();
     }
 
     // Asks the component to enter or leave full screen; it answers with RequestGoFullScreen or
@@ -240,9 +252,11 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
     }
 
     // GetDpiForWindow rather than DeviceDpi: it stays right after the control moves to another window.
-    private SessionDisplay CurrentDisplay() {
+    private SessionDisplay CurrentDisplay() => CurrentDisplay(_scale);
+
+    private SessionDisplay CurrentDisplay(int? scale) {
         var dpi = IsHandleCreated ? (int)GetDpiForWindow(Handle) : DeviceDpi;
-        return SessionDisplay.From(ClientSize.Width, ClientSize.Height, dpi);
+        return SessionDisplay.From(ClientSize.Width, ClientSize.Height, dpi, scale);
     }
 
     private void SetExtendedProperty(string name, object value) {

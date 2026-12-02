@@ -198,6 +198,8 @@ internal sealed class ConnectionForm : Form {
                 Drives = _drives.Checked,
                 Printers = _printers.Checked,
             },
+            // Chosen in the menu of the row, not in this form.
+            Scale = _original?.Scale,
         };
         DialogResult = DialogResult.OK;
         Close();

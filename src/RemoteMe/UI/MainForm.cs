@@ -923,6 +923,15 @@ internal sealed class MainForm : Form, IMessageFilter {
             .Add(ReturnText, () => ReturnToMain(id, disconnect: false), enabled: _windows.ContainsKey(id))
             .Add("Full screen", () => ToggleFullScreen(id), enabled: session?.State is SessionState.Connected or SessionState.Reconnecting,
                 shortcut: "Ctrl+Alt+Break");
+        // A VM's console keeps the guest's own resolution and scale, so it has no scale of its own.
+        if (FindConnection(id) is { } connection && connection is not { Kind: ConnectionKind.HyperV, BasicSession: true }) {
+            var monitor = session is null ? (int)Math.Round(DeviceDpi * 100.0 / 96) : ControlOf(session).MonitorScale;
+            var scale = new NativeMenu().Add($"As monitor ({monitor}%)", () => SetScale(id, null), isChecked: connection.Scale is null);
+            foreach (var choice in ConnectionScale.Choices) {
+                scale.Add($"{choice}%", () => SetScale(id, choice), isChecked: connection.Scale == choice);
+            }
+            menu.AddSubmenu("Scale", scale);
+        }
         // Only a VM's console needs it: the guest's sign-in screen waits for Ctrl+Alt+Del.
         if (FindConnection(id) is { Kind: ConnectionKind.HyperV, BasicSession: true }) {
             menu.Add("Send Ctrl+Alt+Del", () => SendCtrlAltDel(id), enabled: session?.State == SessionState.Connected);
@@ -974,6 +983,20 @@ internal sealed class MainForm : Form, IMessageFilter {
             menu.Show(this, new Point(button.Right, button.Bottom), NativeMethods.TpmLeftAlign | NativeMethods.TpmBottomAlign, button);
         } else {
             menu.Show(this, new Point(button.Right, button.Top), NativeMethods.TpmRightAlign | NativeMethods.TpmBottomAlign, button);
+        }
+    }
+
+    // Kept with the connection and given to its session at once, without connecting again.
+    private void SetScale(Guid id, int? scale) {
+        if (FindConnection(id) is not { } connection || connection.Scale == scale) {
+            return;
+        }
+        if (!Save(s => SettingsEditor.UpdateConnection(s, connection with { Scale = scale }))) {
+            return;
+        }
+        _log.Information(connection.Name, scale is { } percent ? $"Scale {percent}%." : "Scale of the monitor.");
+        if (_sessions.Find(id) is { } session) {
+            ControlOf(session).SetScale(scale);
         }
     }
 

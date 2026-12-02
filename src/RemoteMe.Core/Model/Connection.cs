@@ -28,4 +28,8 @@ public sealed record Connection {
     public ProtectedSecret? Password { get; init; }
 
     public RedirectionSettings Redirection { get; init; } = new();
+
+    // The scale of the remote desktop in percent, one of ConnectionScale.Choices; null follows the scale of
+    // the monitor (decided on 2026-12-02). Left out of the file while null.
+    public int? Scale { get; init; }
 }

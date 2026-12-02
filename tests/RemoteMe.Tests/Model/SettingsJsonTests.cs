@@ -54,6 +54,21 @@ public sealed class SettingsJsonTests {
     }
 
     [Fact]
+    public void Scale_IsWrittenOnlyWhenTheConnectionHasItsOwn() {
+        var settings = SampleData.Settings();
+        var scaled = settings with { Connections = [settings.Connections[0] with { Scale = 150 }, settings.Connections[1]] };
+
+        var plain = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var json = JsonSerializer.Serialize(scaled, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("\"scale\"", plain, StringComparison.Ordinal);
+        Assert.Contains("\"scale\":150", json, StringComparison.Ordinal);
+        Assert.Equal(150, loaded!.Connections[0].Scale);
+        Assert.Null(loaded.Connections[1].Scale);
+    }
+
+    [Fact]
     public void TileCount_IsOneTileByDefaultAndLeftOutOfTheFile() {
         var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
         var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);

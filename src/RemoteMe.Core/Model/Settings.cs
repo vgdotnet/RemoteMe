@@ -24,4 +24,8 @@ public sealed record Settings {
     // The color of the doodle background of the left panel, one of ListBackground.Names; null, or a name
     // this version does not know, is the first one. Left out of the file while null.
     public string? Background { get; init; }
+
+    // The width of the left panel the user last set, in pixels at 100% scale, so it is the same on screens
+    // of any scale (decided on 2026-12-02); null is the default width. Left out of the file while null.
+    public int? LeftPanelWidth { get; init; }
 }

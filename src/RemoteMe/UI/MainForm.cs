@@ -13,6 +13,7 @@ namespace RemoteMe.UI;
 internal sealed class MainForm : Form {
     private const string LogSource = "Settings";
     private const string ReturnText = "Return to main window";
+    private const int DefaultListWidth = 300;
     private const string AddGlyph = "";
     private const string MoreGlyph = "";
     private const string FullScreenGlyph = "";
@@ -43,6 +44,7 @@ internal sealed class MainForm : Form {
     private HotkeyHook? _hotkeys;
     private bool _handleDragging;
     private int _dragStartWidth;
+    private bool _splitterDragged;
     private Guid? _menuConnectionId;
     private LogForm? _logForm;
     private bool _mainFullScreen;
@@ -144,6 +146,7 @@ internal sealed class MainForm : Form {
         _handle.DragEnded += (_, _) => {
             _handleDragging = false;
             SnapList();
+            SaveListWidth();
         };
         _leftPanel.SizeChanged += (_, _) => PlaceHandle();
         _list.SizeChanged += (_, _) => PlaceHandle();
@@ -172,10 +175,18 @@ internal sealed class MainForm : Form {
         var area = Screen.FromControl(this).WorkingArea;
         Size = new Size(Math.Min(Width, area.Width * 4 / 5), Math.Min(Height, area.Height * 4 / 5));
         CenterToScreen();
-        _split.SplitterDistance = LogicalToDeviceUnits(300);
+        SetListWidth(LogicalToDeviceUnits(_store.Current.LeftPanelWidth ?? DefaultListWidth));
         ApplyListMinimum();
         _clock.MinimumWidthChanged += (_, _) => ApplyListMinimum();
-        _split.SplitterMoved += (_, _) => SnapList();
+        // Moving only comes from the mouse or the keys on the splitter, not from the code setting the width.
+        _split.SplitterMoving += (_, _) => _splitterDragged = true;
+        _split.SplitterMoved += (_, _) => {
+            SnapList();
+            if (_splitterDragged) {
+                _splitterDragged = false;
+                SaveListWidth();
+            }
+        };
         _list.CompactWidthChanged += (_, _) => ApplyListMinimum();
         _hotkeys = new HotkeyHook(OnHotkey);
         _list.Focus();
@@ -616,6 +627,16 @@ internal sealed class MainForm : Form {
     private void StepList() {
         SetListWidth(ListWidth.AfterHandleClick(_split.SplitterDistance, _clock.MinimumWidth, _list.CompactWidth));
         SnapList();
+        SaveListWidth();
+    }
+
+    // Kept in the settings file after the user changes the width, and set again at the next start; written
+    // only when it differs from the kept one.
+    private void SaveListWidth() {
+        var width = (int)Math.Round(_split.SplitterDistance * 96.0 / DeviceDpi);
+        if (width != _store.Current.LeftPanelWidth) {
+            Save(s => s with { LeftPanelWidth = width });
+        }
     }
 
     // Kept within what the split allows, which throws for a distance out of its bounds.

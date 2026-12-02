@@ -34,6 +34,26 @@ public sealed class SettingsJsonTests {
     }
 
     [Fact]
+    public void LeftPanelWidth_IsTheDefaultWidthByDefaultAndLeftOutOfTheFile() {
+        var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("leftPanelWidth", json, StringComparison.Ordinal);
+        Assert.Null(loaded!.LeftPanelWidth);
+    }
+
+    [Fact]
+    public void LeftPanelWidth_IsWrittenAndReadBack() {
+        var settings = SampleData.Settings() with { LeftPanelWidth = 260 };
+
+        var json = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.Contains("\"leftPanelWidth\":260", json, StringComparison.Ordinal);
+        Assert.Equal(260, loaded!.LeftPanelWidth);
+    }
+
+    [Fact]
     public void ClockTimeZone_IsTheLocalTimeByDefaultAndLeftOutOfTheFile() {
         var settings = new Settings();
 

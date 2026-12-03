@@ -32,4 +32,9 @@ public sealed record Connection {
     // The scale of the remote desktop in percent, one of ConnectionScale.Choices; null follows the scale of
     // the monitor (decided on 2026-12-02). Left out of the file while null.
     public int? Scale { get; init; }
+
+    // The keyboard layout the session starts with, as a Windows layout id such as 00000409, one of
+    // KeyboardLayouts.Choices; null is the layout this computer has on when connecting (decided on
+    // 2026-12-03). Left out of the file while null.
+    public string? KeyboardLayout { get; init; }
 }

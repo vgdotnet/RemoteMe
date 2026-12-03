@@ -52,6 +52,7 @@ internal interface IMsRdpClient9 {
 internal interface IMsRdpClientAdvancedSettings8 {
     [DispId(0x11)] bool EnableCredSspSupport { get; set; }
     [DispId(0x6C)] int RDPPort { get; set; }
+    [DispId(0xA2)] string KeyBoardLayoutStr { set; }
     [DispId(0xAD)] int ContainerHandledFullScreen { get; set; }
     [DispId(0xB6)] int BitmapPersistence { get; set; }
     [DispId(0xB8)] bool SmartSizing { get; set; }

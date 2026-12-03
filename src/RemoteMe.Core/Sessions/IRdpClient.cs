@@ -32,12 +32,16 @@ public sealed record RdpConnectRequest(string Server, string UserName, Protected
     // The scale of the remote desktop in percent; null follows the monitor.
     public int? Scale { get; init; }
 
+    // The keyboard layout the session starts with, as a Windows layout id; null is this computer's.
+    public string? KeyboardLayout { get; init; }
+
     // A Hyper-V host is signed in to with the current Windows account (only the local host is needed,
     // decided on 2026-11-17), so a VM's request carries no user name or password.
     public static RdpConnectRequest For(Connection connection) {
         if (connection.Kind != ConnectionKind.HyperV) {
             return new(connection.Address, connection.UserName, connection.Password, connection.Redirection) {
                 Scale = ConnectionScale.Of(connection.Scale),
+                KeyboardLayout = KeyboardLayouts.Of(connection.KeyboardLayout),
             };
         }
         if (connection.VmId is not { } vmId) {
@@ -49,6 +53,7 @@ public sealed record RdpConnectRequest(string Server, string UserName, Protected
         return new(connection.Address, "", null, connection.Redirection) {
             HyperV = new HyperVTarget(vmId, EnhancedSession: !connection.BasicSession),
             Scale = ConnectionScale.Of(connection.Scale),
+            KeyboardLayout = KeyboardLayouts.Of(connection.KeyboardLayout),
         };
     }
 }

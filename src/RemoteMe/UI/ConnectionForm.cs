@@ -31,6 +31,7 @@ internal sealed class ConnectionForm : Form {
     private readonly CheckBox _microphone;
     private readonly CheckBox _drives;
     private readonly CheckBox _printers;
+    private readonly ComboBox _keyboard;
     private readonly Label _message;
     private bool _hasSavedPassword;
     private bool _forgetSavedPassword;
@@ -87,6 +88,13 @@ internal sealed class ConnectionForm : Form {
         _redirection.Controls.AddRange([_clipboard, _audio, _microphone, _drives, _printers]);
         AddRow(grid, "Redirect", _redirection);
 
+        // The layout sent when connecting (decided on 2026-12-03), see KeyboardLayouts.
+        _keyboard = new ComboBox { Width = DialogLayout.FieldWidth, DropDownStyle = ComboBoxStyle.DropDownList };
+        _keyboard.Items.Add("As on this computer when connecting");
+        _keyboard.Items.AddRange(KeyboardLayouts.Choices.Select(c => (object)c.Name).ToArray());
+        AddRow(grid, "Keyboard", _keyboard);
+        AddHint(grid, "The layout the session starts with. The remote computer adds it to the session's languages if it has not got it.");
+
         _message = DialogLayout.CreateMessage();
         _message.ForeColor = DialogLayout.ErrorColor;
         grid.Controls.Add(_message, 1, grid.RowCount++);
@@ -131,6 +139,8 @@ internal sealed class ConnectionForm : Form {
         _microphone.Checked = connection.Redirection.Microphone;
         _drives.Checked = connection.Redirection.Drives;
         _printers.Checked = connection.Redirection.Printers;
+        var layout = KeyboardLayouts.Of(connection.KeyboardLayout);
+        _keyboard.SelectedIndex = layout is null ? 0 : 1 + KeyboardLayouts.Choices.ToList().FindIndex(c => c.Id == layout);
         _hasSavedPassword = connection.Password is { IsEmpty: false };
         _password.PlaceholderText = _hasSavedPassword ? "Saved; type a new one to replace it" : "";
     }
@@ -157,6 +167,7 @@ internal sealed class ConnectionForm : Form {
         _forgetPassword.Visible = !hyperV && _hasSavedPassword;
         _showPassword.Visible = !hyperV;
         _redirection.Enabled = !hyperV || enhanced;
+        _keyboard.Enabled = !hyperV || enhanced;
     }
 
     private void ForgetPassword() {
@@ -200,6 +211,7 @@ internal sealed class ConnectionForm : Form {
             },
             // Chosen in the menu of the row, not in this form.
             Scale = _original?.Scale,
+            KeyboardLayout = _keyboard.SelectedIndex > 0 ? KeyboardLayouts.Choices[_keyboard.SelectedIndex - 1].Id : null,
         };
         DialogResult = DialogResult.OK;
         Close();

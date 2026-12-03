@@ -99,6 +99,11 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
         nonScriptable.SetAllowCredentialSaving(false);
         SetExtendedProperty("DesktopScaleFactor", display.DesktopScaleFactor);
         SetExtendedProperty("DeviceScaleFactor", display.DeviceScaleFactor);
+        // The layout the session starts with; without one of its own, the layout on here now, as the
+        // component takes by default (set each time, since the control is reused).
+        if ((request.KeyboardLayout ?? CurrentKeyboardLayout()) is { } layout) {
+            advanced.KeyBoardLayoutStr = layout;
+        }
         advanced.ClearTextPassword = request.Password?.Reveal() ?? "";
 
         client.Connect();
@@ -257,6 +262,12 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
     private SessionDisplay CurrentDisplay(int? scale) {
         var dpi = IsHandleCreated ? (int)GetDpiForWindow(Handle) : DeviceDpi;
         return SessionDisplay.From(ClientSize.Width, ClientSize.Height, dpi, scale);
+    }
+
+    // The id of the keyboard layout on in this thread, such as 00000409; null when Windows gives none.
+    private static string? CurrentKeyboardLayout() {
+        var name = new char[9];
+        return GetKeyboardLayoutName(name) ? new string(name, 0, 8) : null;
     }
 
     private void SetExtendedProperty(string name, object value) {

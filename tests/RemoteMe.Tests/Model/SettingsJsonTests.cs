@@ -69,6 +69,21 @@ public sealed class SettingsJsonTests {
     }
 
     [Fact]
+    public void KeyboardLayout_IsWrittenOnlyWhenTheConnectionHasOne() {
+        var settings = SampleData.Settings();
+        var russian = settings with { Connections = [settings.Connections[0] with { KeyboardLayout = "00000419" }, settings.Connections[1]] };
+
+        var plain = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var json = JsonSerializer.Serialize(russian, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("keyboardLayout", plain, StringComparison.Ordinal);
+        Assert.Contains("\"keyboardLayout\":\"00000419\"", json, StringComparison.Ordinal);
+        Assert.Equal("00000419", loaded!.Connections[0].KeyboardLayout);
+        Assert.Null(loaded.Connections[1].KeyboardLayout);
+    }
+
+    [Fact]
     public void TileCount_IsOneTileByDefaultAndLeftOutOfTheFile() {
         var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
         var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);

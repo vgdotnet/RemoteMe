@@ -420,7 +420,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         if (_tiles.Count == 1) {
             return "Select a connection.";
         }
-        return index == _tiles.Focused ? "Select a connection in the list." : "Click here, then select a connection in the list.";
+        return index == _tiles.Next(IsBusyInMain) ? "Select a connection in the list." : "Click here, then select a connection in the list.";
     }
 
     // The tile of the main window a session control is in, or -1 when it is in another window.
@@ -467,8 +467,8 @@ internal sealed class MainForm : Form, IMessageFilter {
 
     // A click on a row shows its session, and a session in another window is brought forward. A connection
     // without a running session only shows the session area with its "Connect" button; a double click
-    // connects it (decided on 2026-11-18). With several tiles the row goes into the focused tile, or focuses
-    // the tile that already shows it.
+    // connects it (decided on 2026-11-18). With several tiles the row focuses the tile that already shows it,
+    // or goes into a free tile, see SessionTiles.Next.
     private void ShowConnection(Connection connection) {
         ShowInMain(connection.Id);
         if (IsAway(connection.Id)) {
@@ -477,16 +477,20 @@ internal sealed class MainForm : Form, IMessageFilter {
     }
 
     private void ShowInMain(Guid connectionId) {
-        _tiles = _tiles.Show(connectionId);
+        _tiles = _tiles.Show(connectionId, IsBusyInMain);
         _list.ActiveConnectionId = _tiles.FocusedConnection;
         RefreshViews();
     }
 
     // The tile a session control goes to when it comes back to the main window.
     private SessionView MainTileFor(Guid connectionId) {
-        _tiles = _tiles.Show(connectionId);
+        _tiles = _tiles.Show(connectionId, IsBusyInMain);
         return _grid.Tiles[_tiles.Focused];
     }
+
+    // A tile is taken by a session that is connecting or connected in it; one without a session, a failed one
+    // or one away in another window leaves its tile free for the next connection.
+    private bool IsBusyInMain(Guid connectionId) => !IsAway(connectionId) && _sessions.Find(connectionId)?.IsActive == true;
 
     // The keyboard goes to the session of the focused tile, and the list shows its connection.
     private void FocusTile(int index) {

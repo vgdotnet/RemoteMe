@@ -2,7 +2,8 @@ namespace RemoteMe.Core.Sessions;
 
 // The tiles of the session area of the main window: one, two side by side or four in a grid (option A of
 // four mockups, decided on 2026-12-02). A tile shows the session of one connection or is empty. The
-// focused tile is the one the keyboard goes to and the one a click on a row of the list fills.
+// focused tile is the one the keyboard goes to. A click on a row of the list fills a free tile first, so a
+// working session is not covered while another tile stands empty (asked for on 2026-12-03).
 public sealed class SessionTiles {
     public static readonly IReadOnlyList<int> Counts = [1, 2, 4];
 
@@ -31,15 +32,33 @@ public sealed class SessionTiles {
 
     public SessionTiles Focus(int index) => new(_connections, Math.Clamp(index, 0, Count - 1));
 
-    // A connection a tile already shows focuses that tile; any other goes into the focused tile.
-    public SessionTiles Show(Guid connectionId) {
+    // A connection a tile already shows focuses that tile; any other goes into the tile Next names, which
+    // becomes the focused one.
+    public SessionTiles Show(Guid connectionId, Func<Guid, bool>? isBusy = null) {
         var index = IndexOf(connectionId);
         if (index >= 0) {
             return Focus(index);
         }
+        var next = Next(isBusy);
         var connections = (Guid?[])_connections.Clone();
-        connections[Focused] = connectionId;
-        return new(connections, Focused);
+        connections[next] = connectionId;
+        return new(connections, next);
+    }
+
+    // The tile a connection no tile shows goes into: the focused tile when it is free, else the first free
+    // tile, else the focused tile. A tile is free when it is empty or its connection is not busy; without
+    // isBusy every connection is.
+    public int Next(Func<Guid, bool>? isBusy = null) {
+        bool IsFree(int i) => _connections[i] is not { } id || isBusy?.Invoke(id) == false;
+        if (IsFree(Focused)) {
+            return Focused;
+        }
+        for (var i = 0; i < Count; i++) {
+            if (IsFree(i)) {
+                return i;
+            }
+        }
+        return Focused;
     }
 
     // Fewer tiles keep the first ones, and the focused tile's connection moves into the last kept tile when

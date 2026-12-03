@@ -47,6 +47,55 @@ public sealed class SessionTilesTests {
     }
 
     [Fact]
+    public void Show_GoesIntoAnEmptyTile_WhenTheFocusedTileIsTaken() {
+        var tiles = SessionTiles.Empty(2).Show(A).Show(B);
+
+        Assert.Equal(new Guid?[] { A, B }, Connections(tiles));
+        Assert.Equal(1, tiles.Focused);
+    }
+
+    [Fact]
+    public void Show_TakesTheFirstEmptyTile() {
+        var tiles = SessionTiles.Empty(4).Show(A).Show(B).Focus(0).Show(C);
+
+        Assert.Equal(new Guid?[] { A, B, C, null }, Connections(tiles));
+        Assert.Equal(2, tiles.Focused);
+    }
+
+    [Fact]
+    public void Show_PrefersTheFocusedTile_WhenItIsEmpty() {
+        var tiles = SessionTiles.Empty(4).Show(A).Focus(3).Show(B);
+
+        Assert.Equal(new Guid?[] { A, null, null, B }, Connections(tiles));
+        Assert.Equal(3, tiles.Focused);
+    }
+
+    [Fact]
+    public void Show_TakesATileWhoseConnectionIsNotBusy() {
+        var tiles = SessionTiles.Empty(2).Show(A).Show(B).Focus(0).Show(C, id => id == A);
+
+        Assert.Equal(new Guid?[] { A, C }, Connections(tiles));
+        Assert.Equal(1, tiles.Focused);
+    }
+
+    [Fact]
+    public void Show_ReplacesTheFocusedTile_WhenEveryTileIsBusy() {
+        var tiles = SessionTiles.Empty(2).Show(A).Show(B).Focus(0).Show(C, _ => true);
+
+        Assert.Equal(new Guid?[] { C, B }, Connections(tiles));
+        Assert.Equal(0, tiles.Focused);
+    }
+
+    [Fact]
+    public void Next_NamesTheTileTheNextConnectionGoesInto() {
+        var tiles = SessionTiles.Empty(4).Show(A).Show(B);
+
+        Assert.Equal(2, tiles.Next());
+        Assert.Equal(1, tiles.Next(id => id == A));
+        Assert.Equal(2, tiles.Focus(2).Next());
+    }
+
+    [Fact]
     public void WithCount_MoreTiles_TakeTheOpenSessionsNoTileShows() {
         var tiles = SessionTiles.Empty(1).Show(B).WithCount(4, [A, B, C]);
 

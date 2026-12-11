@@ -1,9 +1,11 @@
 namespace RemoteMe.Core.Model;
 
 // The keyboard layouts a connection can start its session with, instead of the layout this computer has on
-// at the moment of connecting (decided on 2026-12-03). RDP sends one layout when it connects, and Windows on
-// the remote computer adds it to the languages of the session when it has not got it; switching languages in
-// the session then follows the remote computer's own list.
+// at the moment of connecting (decided on 2026-12-03). RDP sends one layout when it connects; the component
+// sends these ids as they are (checked against a fake server on 2026-12-07). Windows on the remote computer
+// can put the layout under its own default language, so a Russian language with the US layout appears when
+// that language is Russian and English is sent. A session still signed in keeps the layout it started with,
+// and IgnoreRemoteKeyboardLayout on the remote computer makes it keep only its own languages.
 public static class KeyboardLayouts {
     public static readonly IReadOnlyList<KeyboardLayout> Choices = [
         new("00000409", "English (United States)"),

@@ -93,7 +93,8 @@ internal sealed class ConnectionForm : Form {
         _keyboard.Items.Add("As on this computer when connecting");
         _keyboard.Items.AddRange(KeyboardLayouts.Choices.Select(c => (object)c.Name).ToArray());
         AddRow(grid, "Keyboard", _keyboard);
-        AddHint(grid, "The layout the session starts with. The remote computer adds it to the session's languages if it has not got it.");
+        AddHint(grid, "The layout a new session starts with; a session left signed in keeps its own until you sign out of it. "
+            + "The remote computer may put it under its own default language; IgnoreRemoteKeyboardLayout set there makes it keep only its own.");
 
         _message = DialogLayout.CreateMessage();
         _message.ForeColor = DialogLayout.ErrorColor;

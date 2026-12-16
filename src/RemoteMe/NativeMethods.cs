@@ -12,6 +12,16 @@ internal static class NativeMethods {
     public const int WmSysKeyUp = 0x0105;
     public const int WmSettingChange = 0x001A;
     public const int WmDwmColorizationColorChanged = 0x0320;
+    public const int WmNcCalcSize = 0x0083;
+    public const int WmNcHitTest = 0x0084;
+    public const int WmNcActivate = 0x0086;
+    public const int WmNcMouseMove = 0x00A0;
+    public const int WmNcLButtonDown = 0x00A1;
+    public const int WmNcLButtonUp = 0x00A2;
+    public const int WmNcLButtonDblClk = 0x00A3;
+    public const int WmNcRButtonDown = 0x00A4;
+    public const int WmNcRButtonUp = 0x00A5;
+    public const int WmNcMouseLeave = 0x02A2;
     public const int WmLButtonDown = 0x0201;
     public const int WmRButtonDown = 0x0204;
     public const int WmMButtonDown = 0x0207;
@@ -46,6 +56,52 @@ internal static class NativeMethods {
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    // Where WM_NCHITTEST says the mouse is.
+    public const int HtTransparent = -1;
+    public const int HtCaption = 2;
+    public const int HtMinButton = 8;
+    public const int HtMaxButton = 9;
+    public const int HtTop = 12;
+    public const int HtTopLeft = 13;
+    public const int HtTopRight = 14;
+    public const int HtClose = 20;
+    public const int HtHelp = 21;
+
+    public const int SmCySizeFrame = 33;
+    public const int SmCxPaddedBorder = 92;
+
+    public const uint SwpNoSize = 0x0001;
+    public const uint SwpNoMove = 0x0002;
+    public const uint SwpNoZOrder = 0x0004;
+    public const uint SwpNoActivate = 0x0010;
+    public const uint SwpFrameChanged = 0x0020;
+
+    public const uint TmeLeave = 0x00000002;
+    public const uint TmeNonClient = 0x00000010;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TrackMouseEventInfo {
+        public int Size;
+        public uint Flags;
+        public IntPtr Window;
+        public uint HoverTime;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool TrackMouseEvent(ref TrackMouseEventInfo info);
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsZoomed(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

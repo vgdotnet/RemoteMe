@@ -51,6 +51,18 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
 
     public event EventHandler? RequestLeaveFullScreen;
 
+    // The size or the scale of the remote desktop is another one.
+    public event EventHandler? DesktopChanged;
+
+    // The size of the remote desktop in pixels: the one last asked for, and then the one the component reports.
+    // Null for a VM's console until the component reports the guest's own.
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Size? DesktopSize { get; private set; }
+
+    // The scale of the remote desktop in percent; null for a VM's console, which keeps the guest's own.
+    public int? DesktopScale => _fixedDisplay ? null : (int?)_appliedDisplay?.DesktopScaleFactor;
+
     private object Ocx => GetOcx() ?? throw new InvalidOperationException("The RDP control is not created yet.");
 
     private IMsRdpClient9 Client => (IMsRdpClient9)Ocx;
@@ -65,6 +77,7 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
         _appliedDisplay = display;
         // A VM's console keeps the guest's own resolution; the component refuses to change it.
         _fixedDisplay = hyperV is { EnhancedSession: false };
+        DesktopSize = _fixedDisplay ? null : new Size((int)display.Width, (int)display.Height);
 
         client.Server = request.Server;
         client.UserName = request.UserName;
@@ -174,6 +187,12 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
 
     internal void RaiseRequestLeaveFullScreen() => RequestLeaveFullScreen?.Invoke(this, EventArgs.Empty);
 
+    internal void RaiseDesktopSizeChange(int width, int height) {
+        if (width > 0 && height > 0) {
+            SetDesktopSize(width, height);
+        }
+    }
+
     internal void RaiseDisconnected(int reason) {
         _signedIn = false;
         var extended = 0;
@@ -251,9 +270,15 @@ internal sealed class RdpClientControl : AxHost, IRdpClient {
                 display.DesktopScaleFactor,
                 display.DeviceScaleFactor);
             _appliedDisplay = display;
+            SetDesktopSize((int)display.Width, (int)display.Height);
         } catch (COMException ex) {
             Warning?.Invoke(this, $"The remote desktop size could not be changed: {ex.Message}");
         }
+    }
+
+    private void SetDesktopSize(int width, int height) {
+        DesktopSize = new Size(width, height);
+        DesktopChanged?.Invoke(this, EventArgs.Empty);
     }
 
     // GetDpiForWindow rather than DeviceDpi: it stays right after the control moves to another window.

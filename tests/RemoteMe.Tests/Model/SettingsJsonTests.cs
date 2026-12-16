@@ -84,6 +84,26 @@ public sealed class SettingsJsonTests {
     }
 
     [Fact]
+    public void TitleBar_IsShownByDefaultAndLeftOutOfTheFile() {
+        var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.DoesNotContain("titleBar", json, StringComparison.Ordinal);
+        Assert.Null(loaded!.TitleBar);
+    }
+
+    [Fact]
+    public void TitleBar_Hidden_IsWrittenAndReadBack() {
+        var settings = SampleData.Settings() with { TitleBar = false };
+
+        var json = JsonSerializer.Serialize(settings, ModelJsonContext.Default.Settings);
+        var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);
+
+        Assert.Contains("\"titleBar\":false", json, StringComparison.Ordinal);
+        Assert.False(loaded!.TitleBar);
+    }
+
+    [Fact]
     public void TileCount_IsOneTileByDefaultAndLeftOutOfTheFile() {
         var json = JsonSerializer.Serialize(new Settings(), ModelJsonContext.Default.Settings);
         var loaded = JsonSerializer.Deserialize(json, ModelJsonContext.Default.Settings);

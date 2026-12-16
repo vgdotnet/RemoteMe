@@ -10,7 +10,7 @@ using RemoteMe.RdpInterop;
 namespace RemoteMe.UI;
 
 [DesignerCategory("Code")]
-internal sealed class MainForm : Form, IMessageFilter {
+internal sealed class MainForm : TitleBarForm, IMessageFilter {
     private const string LogSource = "Settings";
     private const string ReturnText = "Return to main window";
     private const int DefaultListWidth = 300;
@@ -137,6 +137,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         _toolTip.SetToolTip(_listStrip, "Show the list (Ctrl+Alt+Home)");
         Controls.Add(_split);
         Controls.Add(_listStrip);
+        Controls.Add(TitleBar);
 
         ResumeLayout(false);
 
@@ -253,6 +254,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         Palette.ResetAccent();
         ApplyPalette();
         _list.Invalidate();
+        TitleBar.Invalidate();
     }
 
     // A new accent color in the Windows settings comes as a colorization change and as an
@@ -310,6 +312,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         control.CreateControl();
         control.RequestGoFullScreen += (sender, _) => BeginInvoke(() => EnterFullScreen(IdOf(sender)));
         control.RequestLeaveFullScreen += (sender, _) => BeginInvoke(() => LeaveFullScreen(IdOf(sender)));
+        control.DesktopChanged += (_, _) => RenderTitleBar();
         return control;
     }
 
@@ -337,6 +340,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         _sessions.CloseMissing(ids);
         _list.ShowSettings(_store.Current);
         ApplyBackground();
+        OwnTitleBar = _store.Current.TitleBar != false;
         _clock.ZoneId = _store.Current.ClockTimeZone;
         _toolTip.SetToolTip(_clock, $"{_clock.ZoneName}\nClick to change the time zone.");
         _tiles = _tiles.Keep(ids);
@@ -361,6 +365,7 @@ internal sealed class MainForm : Form, IMessageFilter {
 
     private void RefreshViews() {
         RenderMainView();
+        RenderTitleBar();
         foreach (var (id, window) in _windows) {
             RenderWindow(id, window);
         }
@@ -392,6 +397,20 @@ internal sealed class MainForm : Form, IMessageFilter {
             _grid.Tiles[i].SetFrame(framed: _tiles.Count > 1, focused: i == _tiles.Focused);
             RenderTile(i);
         }
+    }
+
+    // The title bar names the connection of the focused tile and the resolution its session has now, also
+    // when the session is in another window.
+    private void RenderTitleBar() {
+        if (FindConnection(_tiles.FocusedConnection) is not { } connection) {
+            TitleBar.Text = Messages.Title;
+            TitleBar.Summary = "";
+            return;
+        }
+        var session = _sessions.Find(connection.Id);
+        var control = session is null ? null : ControlOf(session);
+        TitleBar.Text = connection.Name;
+        TitleBar.Summary = SessionSummary.Of(session?.State, control?.DesktopSize, control?.DesktopScale);
     }
 
     private void RenderTile(int index) {
@@ -721,6 +740,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         if (theme != _leftPanel.Theme) {
             _leftPanel.Theme = theme;
         }
+        TitleBar.Theme = theme;
     }
 
     private void ToggleList() {
@@ -839,8 +859,15 @@ internal sealed class MainForm : Form, IMessageFilter {
         _toolTip.SetToolTip(_handle, name);
     }
 
-    // The main window covers its monitor, taskbar included, with no title bar; the list stays. Only the
-    // border style changes, so the window and its session controls are kept.
+    protected override void RestoreFromFullScreen() {
+        if (_mainFullScreen) {
+            ToggleMainFullScreen();
+        }
+    }
+
+    // The main window covers its monitor, taskbar included, without the title bar of Windows; the list and
+    // RemoteMe's own title bar stay. Only the border style changes, so the window and its session controls
+    // are kept.
     private void ToggleMainFullScreen() {
         if (_mainFullScreen) {
             WindowState = FormWindowState.Normal;
@@ -981,6 +1008,7 @@ internal sealed class MainForm : Form, IMessageFilter {
         }
         var menu = new NativeMenu()
             .Add("Hide list", ToggleList, shortcut: "Ctrl+Alt+Home")
+            .Add("Title bar", ToggleTitleBar, isChecked: OwnTitleBar)
             .Add("Clock time zone...", ChooseClockTimeZone)
             .AddSubmenu("Background", background)
             .Add("Change master password...", ChangeMasterPassword)
@@ -995,6 +1023,11 @@ internal sealed class MainForm : Form, IMessageFilter {
                 about.ShowDialog(this);
             });
         ShowMenuAbove(menu, _moreButton);
+    }
+
+    private void ToggleTitleBar() {
+        bool? stored = OwnTitleBar ? false : null;
+        Save(s => s with { TitleBar = stored });
     }
 
     private void ShowTilesMenu() {

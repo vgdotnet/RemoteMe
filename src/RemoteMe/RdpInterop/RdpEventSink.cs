@@ -35,8 +35,7 @@ internal sealed class RdpEventSink(RdpClientControl owner) : IMsTscAxEvents {
     public void OnWarning(int warningCode) {
     }
 
-    public void OnRemoteDesktopSizeChange(int width, int height) {
-    }
+    public void OnRemoteDesktopSizeChange(int width, int height) => Guard(() => owner.RaiseDesktopSizeChange(width, height));
 
     public void OnIdleTimeoutNotification() {
     }

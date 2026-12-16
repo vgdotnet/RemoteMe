@@ -41,4 +41,10 @@ public sealed record Settings {
     public double? TileColumnSplit { get; init; }
 
     public double? TileRowSplit { get; init; }
+
+    // Whether the main window has RemoteMe's own title bar, with the name and the resolution of the session
+    // and the window buttons, also in full screen (decided on 2026-12-16). Null is shown; false is hidden,
+    // which leaves the title bar of Windows in a window and none in full screen. Left out of the file while
+    // null.
+    public bool? TitleBar { get; init; }
 }
